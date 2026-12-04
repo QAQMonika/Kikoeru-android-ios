@@ -637,16 +637,26 @@ public final class AppShell {
             String rj = formatOnlineRj(work);
             long workId = work.optLong("id", 0L);
 
-            // 1. Load online cover via Glide
-            String coverUrl = buildOnlineCoverUrl(work);
-            if (!coverUrl.isEmpty() && !coverUrl.equals(cover.getTag())) {
-                cover.setTag(coverUrl);
+            // 1. Load online cover via Glide (never call setTag() on the Glide target ImageView!)
+            String coverUrl = buildOnlineCoverUrl(work, false);
+            if (!coverUrl.isEmpty() && !coverUrl.equals(coverBox.getTag())) {
+                coverBox.setTag(coverUrl);
                 try {
                     Class<?> glideClass = Class.forName("com.bumptech.glide.Glide");
-                    Object reqMgr = glideClass.getMethod("with", Activity.class).invoke(null, activity);
+                    Object reqMgr = glideClass.getMethod("with", android.content.Context.class).invoke(null, (android.content.Context)activity);
                     Object reqBuilder = reqMgr.getClass().getMethod("load", String.class).invoke(reqMgr, coverUrl);
+                    String samUrl = buildOnlineCoverUrl(work, true);
+                    if (!samUrl.isEmpty() && !samUrl.equals(coverUrl)) {
+                        try {
+                            Object samBuilder = reqMgr.getClass().getMethod("load", String.class).invoke(reqMgr, samUrl);
+                            reqBuilder = reqBuilder.getClass().getMethod("thumbnail", reqBuilder.getClass()).invoke(reqBuilder, samBuilder);
+                            reqBuilder = reqBuilder.getClass().getMethod("error", reqBuilder.getClass()).invoke(reqBuilder, samBuilder);
+                        } catch (Throwable ignored) {}
+                    }
                     reqBuilder.getClass().getMethod("into", ImageView.class).invoke(reqBuilder, cover);
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                    coverBox.setTag(null);
+                }
             }
 
             // 2. Title
@@ -658,54 +668,60 @@ public final class AppShell {
             GlassUi.applyTranslatedTitle(activity, titleView, title, ink, muted, true);
 
             // 3. Interactive Review Status Chips + Play All + Copy RJ
-            actionWrap.removeAllViews();
             String progress = work.optString("progress", "");
-            String[][] statuses = {
-                    {"marked", "\u2661 \u60f3\u542c"},
-                    {"listening", "\u25ce \u5728\u542c"},
-                    {"listened", "\u2713 \u542c\u8fc7"},
-                    {"replay", "\u21bb \u56de\u5473"},
-                    {"postponed", "\u23f0 \u6401\u7f6e"}
-            };
-            for (String[] st : statuses) {
-                final String key = st[0];
-                boolean active = key.equals(progress);
-                TextView chip = GlassUi.makeChip(activity, st[1],
-                        active ? 0x28fa2d48 : chipBg, active ? GlassUi.RED : chipStroke,
-                        active ? GlassUi.RED : ink, 13f, 13, 7, 8);
-                chip.setOnClickListener(v -> {
-                    GlassUi.hapticTick(v);
-                    submitReviewStatus(work, workId, key);
-                });
-                actionWrap.addView(chip);
-            }
-
             org.json.JSONArray trees = getTrees();
             int[] treeStats = countOnlineTreeStats(trees);
             int trackCount = treeStats[0];
             int treeDurationSec = treeStats[1];
             boolean treeHasLrc = treeStats[2] > 0;
+            String actionKey = workId + "|" + progress + "|" + (trackCount > 0 || trees != null) + "|" + rj
+                    + "|" + title + "|" + TitleTranslator.shouldShowTranslated(activity, title)
+                    + "|" + !TitleTranslator.cached(activity, title).isEmpty() + "|" + cardColor;
+            boolean actionChanged = !actionKey.equals(actionWrap.getTag());
+            if (actionChanged) {
+                actionWrap.setTag(actionKey);
+                actionWrap.removeAllViews();
+                String[][] statuses = {
+                        {"marked", "\u2661 \u60f3\u542c"},
+                        {"listening", "\u25ce \u5728\u542c"},
+                        {"listened", "\u2713 \u542c\u8fc7"},
+                        {"replay", "\u21bb \u56de\u5473"},
+                        {"postponed", "\u23f0 \u6401\u7f6e"}
+                };
+                for (String[] st : statuses) {
+                    final String key = st[0];
+                    boolean active = key.equals(progress);
+                    TextView chip = GlassUi.makeChip(activity, st[1],
+                            active ? 0x28fa2d48 : chipBg, active ? GlassUi.RED : chipStroke,
+                            active ? GlassUi.RED : ink, 13f, 13, 7, 8);
+                    chip.setOnClickListener(v -> {
+                        GlassUi.hapticTick(v);
+                        submitReviewStatus(work, workId, key);
+                    });
+                    actionWrap.addView(chip);
+                }
 
-            if (trackCount > 0 || trees != null) {
-                TextView playChip = GlassUi.makeChip(activity, "\u25b6 \u64ad\u653e\u5168\u90e8",
-                        0x24fa2d48, GlassUi.RED, GlassUi.RED, 13f, 14, 7, 8);
-                playChip.setOnClickListener(v -> {
-                    GlassUi.hapticTick(v);
-                    playFirstAvailableTrack();
-                });
-                actionWrap.addView(playChip);
+                if (trackCount > 0 || trees != null) {
+                    TextView playChip = GlassUi.makeChip(activity, "\u25b6 \u64ad\u653e\u5168\u90e8",
+                            0x24fa2d48, GlassUi.RED, GlassUi.RED, 13f, 14, 7, 8);
+                    playChip.setOnClickListener(v -> {
+                        GlassUi.hapticTick(v);
+                        playFirstAvailableTrack();
+                    });
+                    actionWrap.addView(playChip);
+                }
+                if (!rj.isEmpty()) {
+                    final String rjCode = rj;
+                    TextView copyChip = GlassUi.makeChip(activity, "# \u590d\u5236 " + rjCode,
+                            chipBg, chipStroke, ink, 13f, 13, 7, 8);
+                    copyChip.setOnClickListener(v -> {
+                        GlassUi.hapticTick(v);
+                        GlassUi.copyRj(activity, rjCode);
+                    });
+                    actionWrap.addView(copyChip);
+                }
+                GlassUi.addTranslateTitleChip(activity, actionWrap, title, chipBg, chipStroke, ink, this::refresh);
             }
-            if (!rj.isEmpty()) {
-                final String rjCode = rj;
-                TextView copyChip = GlassUi.makeChip(activity, "# \u590d\u5236 " + rjCode,
-                        chipBg, chipStroke, ink, 13f, 13, 7, 8);
-                copyChip.setOnClickListener(v -> {
-                    GlassUi.hapticTick(v);
-                    GlassUi.copyRj(activity, rjCode);
-                });
-                actionWrap.addView(copyChip);
-            }
-            GlassUi.addTranslateTitleChip(activity, actionWrap, title, chipBg, chipStroke, ink, this::refresh);
 
             // 4. Info lines
             TextView lineSource = (TextView)infoList.getChildAt(0);
@@ -774,43 +790,78 @@ public final class AppShell {
             TextView ratingText = (TextView)netBox.getChildAt(4);
             GlassUi.WrapLayout tagsWrap = (GlassUi.WrapLayout)netBox.getChildAt(5);
 
-            circleWrap.removeAllViews();
-            cvWrap.removeAllViews();
-            tagsWrap.removeAllViews();
-
             String circleName = work.optString("name", "");
-            if (!circleName.isEmpty()) {
-                circleWrap.setVisibility(View.VISIBLE);
-                TextView circleChip = GlassUi.makeChip(activity, "\u793e\u56e2: " + circleName,
-                        chipBg, chipStroke, ink, 13f, 12, 6, 8);
-                circleChip.setOnClickListener(v -> {
-                    GlassUi.hapticTick(v);
-                    invokeTagClickListener(getField(activity, "circlesClickListener"), work);
-                });
-                circleWrap.addView(circleChip);
-            } else {
-                circleWrap.setVisibility(View.GONE);
+            if (circleName.isEmpty() && work.optJSONObject("circle") != null) {
+                circleName = work.optJSONObject("circle").optString("name", "");
             }
-
             org.json.JSONArray vas = work.optJSONArray("vas");
-            if (vas != null && vas.length() > 0) {
-                cvWrap.setVisibility(View.VISIBLE);
-                for (int i = 0; i < vas.length(); i++) {
-                    final org.json.JSONObject vaObj = vas.optJSONObject(i);
-                    if (vaObj == null) continue;
-                    String vn = vaObj.optString("name", "");
-                    if (!vn.isEmpty()) {
-                        TextView cvChip = GlassUi.makeChip(activity, "CV: " + vn,
-                                chipBg, chipStroke, ink, 13f, 12, 6, 8);
-                        cvChip.setOnClickListener(v -> {
-                            GlassUi.hapticTick(v);
-                            invokeTagClickListener(getField(activity, "vaClickListener"), vaObj);
-                        });
-                        cvWrap.addView(cvChip);
-                    }
+            org.json.JSONArray tags = work.optJSONArray("tags");
+            String netKey = workId + "|" + circleName + "|" + (vas != null ? vas.length() : 0)
+                    + "|" + (tags != null ? tags.length() : 0) + "|" + cardColor;
+            boolean netChanged = !netKey.equals(netBox.getTag());
+            if (netChanged) {
+                netBox.setTag(netKey);
+                circleWrap.removeAllViews();
+                cvWrap.removeAllViews();
+                tagsWrap.removeAllViews();
+
+                if (!circleName.isEmpty()) {
+                    circleWrap.setVisibility(View.VISIBLE);
+                    TextView circleChip = GlassUi.makeChip(activity, "\u793e\u56e2: " + circleName,
+                            chipBg, chipStroke, ink, 13f, 12, 6, 8);
+                    circleChip.setOnClickListener(v -> {
+                        GlassUi.hapticTick(v);
+                        invokeTagClickListener(getField(activity, "circlesClickListener"), work);
+                    });
+                    circleWrap.addView(circleChip);
+                } else {
+                    circleWrap.setVisibility(View.GONE);
                 }
-            } else {
-                cvWrap.setVisibility(View.GONE);
+
+                if (vas != null && vas.length() > 0) {
+                    cvWrap.setVisibility(View.VISIBLE);
+                    for (int i = 0; i < vas.length(); i++) {
+                        final org.json.JSONObject vaObj = vas.optJSONObject(i);
+                        if (vaObj == null) continue;
+                        String vn = vaObj.optString("name", "");
+                        if (!vn.isEmpty()) {
+                            TextView cvChip = GlassUi.makeChip(activity, "CV: " + vn,
+                                    chipBg, chipStroke, ink, 13f, 12, 6, 8);
+                            cvChip.setOnClickListener(v -> {
+                                GlassUi.hapticTick(v);
+                                invokeTagClickListener(getField(activity, "vaClickListener"), vaObj);
+                            });
+                            cvWrap.addView(cvChip);
+                        }
+                    }
+                } else {
+                    cvWrap.setVisibility(View.GONE);
+                }
+
+                if (tags != null && tags.length() > 0) {
+                    tagsWrap.setVisibility(View.VISIBLE);
+                    for (int i = 0; i < tags.length(); i++) {
+                        final org.json.JSONObject tagObj = tags.optJSONObject(i);
+                        if (tagObj == null) continue;
+                        String tn = "";
+                        org.json.JSONObject i18n = tagObj.optJSONObject("i18n");
+                        if (i18n != null && i18n.optJSONObject("zh-cn") != null) {
+                            tn = i18n.optJSONObject("zh-cn").optString("name", "").trim();
+                        }
+                        if (tn.isEmpty()) tn = tagObj.optString("name", "");
+                        if (!tn.isEmpty()) {
+                            TextView tagChip = GlassUi.makeChip(activity, tn,
+                                    0x00000000, chipStroke, ink, 12.5f, 11, 5, 8);
+                            tagChip.setOnClickListener(v -> {
+                                GlassUi.hapticTick(v);
+                                invokeTagClickListener(activity, tagObj);
+                            });
+                            tagsWrap.addView(tagChip);
+                        }
+                    }
+                } else {
+                    tagsWrap.setVisibility(View.GONE);
+                }
             }
 
             String release = work.optString("release", "");
@@ -831,27 +882,6 @@ public final class AppShell {
                 ratingText.setVisibility(View.VISIBLE);
             } else {
                 ratingText.setVisibility(View.GONE);
-            }
-
-            org.json.JSONArray tags = work.optJSONArray("tags");
-            if (tags != null && tags.length() > 0) {
-                tagsWrap.setVisibility(View.VISIBLE);
-                for (int i = 0; i < tags.length(); i++) {
-                    final org.json.JSONObject tagObj = tags.optJSONObject(i);
-                    if (tagObj == null) continue;
-                    String tn = tagObj.optString("name", "");
-                    if (!tn.isEmpty()) {
-                        TextView tagChip = GlassUi.makeChip(activity, tn,
-                                0x00000000, chipStroke, ink, 12.5f, 11, 5, 8);
-                        tagChip.setOnClickListener(v -> {
-                            GlassUi.hapticTick(v);
-                            invokeTagClickListener(activity, tagObj);
-                        });
-                        tagsWrap.addView(tagChip);
-                    }
-                }
-            } else {
-                tagsWrap.setVisibility(View.GONE);
             }
 
             // 6. Files Header
@@ -878,9 +908,22 @@ public final class AppShell {
             final org.json.JSONObject resumeTarget = lastPlayed;
             GlassUi.bindLastPlayedBanner(activity, root, lastPlayed, workProgress, cardColor, subPath,
                     (resumeTarget != null && trees != null) ? () -> resumeOnlineLastPlayed(resumeTarget) : null);
+            if (actionChanged || netChanged) {
+                recycler.post(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed()) {
+                        actionWrap.requestLayout();
+                        circleWrap.requestLayout();
+                        cvWrap.requestLayout();
+                        tagsWrap.requestLayout();
+                        netBox.requestLayout();
+                        root.requestLayout();
+                        recycler.requestLayout();
+                    }
+                });
+            }
         }
 
-        private String buildOnlineCoverUrl(org.json.JSONObject work) {
+        private String buildOnlineCoverUrl(org.json.JSONObject work, boolean thumbnail) {
             try {
                 long id = work.optLong("id", 0L);
                 if (id <= 0L) return "";
@@ -894,11 +937,13 @@ public final class AppShell {
                         if (h != null) host = h.toString();
                     }
                 }
+                if (host == null || host.isEmpty()) return "";
                 Class<?> apiClass = Class.forName("com.zinhao.kikoeru.Api");
                 Field tokenField = apiClass.getDeclaredField("token");
                 tokenField.setAccessible(true);
                 Object token = tokenField.get(null);
-                return host + "/api/cover/" + id + "?token=" + (token != null ? token.toString() : "");
+                String t = token != null ? token.toString() : "";
+                return host + "/api/cover/" + id + (thumbnail ? "?type=sam&token=" : "?token=") + t;
             } catch (Throwable ignored) {
                 return "";
             }
@@ -1511,10 +1556,58 @@ public final class AppShell {
         }
         void showMore() {
             if (active == 0) {
-                refreshPopupStyle(activity, "moreMenu");
-                if (morePopup) nav.select(3, true);
-                more.performClick();
+                openOnlineMoreSheet();
             } else if (active == 1) local.managementMenu(); else cloud.menu();
+        }
+        private void openOnlineMoreSheet() {
+            int card = ThemePalettes.color(ThemePalettes.selected(activity), 2);
+            String sub = "\u5728\u7ebf\u4f5c\u54c1\u6d4f\u89c8\u4e0e\u8bbe\u7f6e";
+            try {
+                Object app = Class.forName("com.zinhao.kikoeru.App").getMethod("getInstance").invoke(null);
+                if (app != null) {
+                    Object user = app.getClass().getMethod("currentUser").invoke(app);
+                    if (user != null) {
+                        Object hostVal = user.getClass().getMethod("getHost").invoke(user);
+                        Object nameVal = user.getClass().getMethod("getName").invoke(user);
+                        String h = hostVal == null ? "" : String.valueOf(hostVal).trim();
+                        String u = nameVal == null ? "" : String.valueOf(nameVal).trim();
+                        if (!u.isEmpty() && !h.isEmpty()) sub = u + " \u00b7 " + h;
+                        else if (!h.isEmpty()) sub = h;
+                    }
+                }
+            } catch (Throwable ignored) {}
+            GlassUi.BottomSheet sheet = GlassUi.bottomSheet(activity, "\u5728\u7ebf\u66f4\u591a", sub, card);
+
+            sheet.addSectionLabel("\u5206\u7c7b\u6d4f\u89c8");
+            LinearLayout browseCard = sheet.addCard();
+            sheet.addRow(browseCard, "sf_person", 0xff0a84ff, "\u58f0\u4f18", "", false,
+                    () -> activity.startActivityForResult(target(activity, "VasActivity"), 15));
+            sheet.addRow(browseCard, "sf_filter", 0xffff9f0a, "\u6807\u7b7e", "", false,
+                    () -> activity.startActivityForResult(target(activity, "TagsActivity"), 14));
+            sheet.addRow(browseCard, "ic_baseline_widgets_24", 0xff5e5ce6, "\u793e\u56e2", "", false,
+                    () -> activity.startActivityForResult(target(activity, "CirclesActivity"), 16));
+            sheet.addRow(browseCard, "ic_baseline_folder_24", 0xff30d158, "\u672c\u5730\u7f13\u5b58", "", false, () -> {
+                try {
+                    Method clear = activity.getClass().getDeclaredMethod("clearWork");
+                    clear.setAccessible(true);
+                    clear.invoke(activity);
+                    activity.getClass().getMethod("loadFromNetWork", int.class).invoke(activity, 0x1f2);
+                } catch (Throwable ignored) {}
+            });
+
+            sheet.addSectionLabel("\u5916\u89c2\u4e0e\u8bbe\u7f6e");
+            LinearLayout settingsCard = sheet.addCard();
+            sheet.addRow(settingsCard, "sf_sparkles", 0xffbf5af2, "\u9884\u9009\u914d\u8272", "", false,
+                    () -> activity.startActivity(target(activity, "ThemePaletteActivity")));
+            sheet.addRow(settingsCard, "sf_person", 0xff32ade6, "\u5207\u6362\u8d26\u53f7", "", false,
+                    () -> activity.startActivity(target(activity, "UserSwitchActivity")));
+            sheet.addRow(settingsCard, "ic_baseline_more_horiz_24", 0xff8e8e93, "\u66f4\u591a\u8bbe\u7f6e", "", false,
+                    () -> AppShell.openSettings(activity));
+
+            sheet.dialog.setOnDismissListener(d -> {
+                if (nav != null) nav.post(this::updateNav);
+            });
+            sheet.show();
         }
         void search() {
             if (active == 0) openOnlineSearch(activity); else if (active == 1) local.toggleSearch(); else cloud.toggleSearch();

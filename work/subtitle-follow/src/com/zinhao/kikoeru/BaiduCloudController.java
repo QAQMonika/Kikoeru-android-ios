@@ -29,7 +29,7 @@ public final class BaiduCloudController extends ContextWrapper implements Servic
     private JSONObject currentLastPlayed;
     private int page,card,bar,next,loadGeneration,authGeneration,paletteIndex;
     private boolean loading,bound,favorites,more,authorizing,liquidState;
-    private TextView title,status,empty,translateBtn;
+    private TextView title,status,empty,translateBtn,consoleLink;
     private EditText search;
     private GridView grid;
     private ListView list;
@@ -146,7 +146,13 @@ public final class BaiduCloudController extends ContextWrapper implements Servic
         action.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD)); action.setPadding(dp(24),0,dp(24),0);
         action.setBackground(GlassUi.iosPressable(this,accent(),22,0,0,0));
         GlassUi.attachIosPress(action,0.95f);
-        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-2,dp(48)); ap.topMargin=dp(16); blank.addView(action,ap); body.addView(blank,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-2,dp(48)); ap.topMargin=dp(16); blank.addView(action,ap);
+        consoleLink=label("\u53bb\u767e\u5ea6\u5f00\u653e\u5e73\u53f0\u63a7\u5236\u53f0\u83b7\u53d6 Key \u2197",13,accent());
+        consoleLink.setPadding(dp(16),dp(12),dp(16),dp(12));
+        GlassUi.attachIosPress(consoleLink,0.94f);
+        consoleLink.setOnClickListener(v-> { GlassUi.hapticTick(v); openBaiduConsole(); });
+        LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-2,-2); clp.topMargin=dp(8); blank.addView(consoleLink,clp);
+        body.addView(blank,new FrameLayout.LayoutParams(-1,-1));
         action.setOnClickListener(v-> { if(owner.isEmpty()) { if(!session.optBoolean("configured")) configuration(); else authorize(); } else if(rootPath.isEmpty()) chooseRoot(); else load(path,false); });
         empty.setTag(blank);
         FrameLayout stage=new FrameLayout(this); stage.addView(body,new FrameLayout.LayoutParams(-1,-1));
@@ -327,6 +333,7 @@ public final class BaiduCloudController extends ContextWrapper implements Servic
         grid.setVisibility(!blank && !useList?View.VISIBLE:View.GONE); list.setVisibility(!blank && useList?View.VISIBLE:View.GONE);
         empty.setText(owner.isEmpty()?"\u672a\u8fde\u63a5\u767e\u5ea6\u7f51\u76d8":rootPath.isEmpty()?"\u8bf7\u9009\u62e9\u4e00\u4e2a\u7f51\u76d8\u4e2d\u7684\u4f5c\u54c1\u6587\u4ef6\u5939":loading?"\u52a0\u8f7d\u4e2d\u2026":favorites?"\u6682\u65e0\u4e91\u7aef\u6536\u85cf":"\u6b64\u76ee\u5f55\u6ca1\u6709\u53ef\u64ad\u653e\u7684\u97f3\u8f68\u6216\u5b50\u6587\u4ef6\u5939");
         action.setVisibility(blank && !loading?View.VISIBLE:View.GONE); action.setText(owner.isEmpty()?(!session.optBoolean("configured")?"\u914d\u7f6e\u5e94\u7528":"\u767e\u5ea6\u6388\u6743"):rootPath.isEmpty()?"\u9009\u62e9\u4f5c\u54c1\u76ee\u5f55":"\u91cd\u8bd5");
+        if(consoleLink!=null) consoleLink.setVisibility(blank && !loading && owner.isEmpty()?View.VISIBLE:View.GONE);
         loadMore.setVisibility(!favorites && more && !owner.isEmpty()?View.VISIBLE:View.GONE); loadMore.setEnabled(!loading);
         if(navigation!=null) navigation.select(favorites?1:0,true);
         if(embedded) AppShell.panelSelection(host,2,favorites?1:0);
@@ -396,7 +403,8 @@ public final class BaiduCloudController extends ContextWrapper implements Servic
                 name.setMaxLines(3); name.setEllipsize(TextUtils.TruncateAt.END); words.addView(name); words.addView(label("",12,muted()));
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1); lp.leftMargin=dp(12); row.addView(words,lp);
             }
-            row.setBackground(GlassUi.iosGroupedRow(BaiduCloudController.this,card,i==0,i==visible.size()-1,66));
+            row.setBackground(GlassUi.iosGroupedRow(BaiduCloudController.this,card,i==0,i==visible.size()-1,74));
+            row.setPadding(dp(14),dp(11),dp(14),dp(11));
             JSONObject item=visible.get(i); boolean directory=item.optInt("isdir")==1; ImageView image=(ImageView)row.getChildAt(0);
             BaiduCloud.showCover(getApplicationContext(),image,owner,directory?item.optString("path"):path,icon(directory?"ic_baseline_folder_24":"ic_baseline_audiotrack_24"));
             LinearLayout words=(LinearLayout)row.getChildAt(1);
@@ -438,12 +446,31 @@ public final class BaiduCloudController extends ContextWrapper implements Servic
         AlertDialog result=builder.create(); result.setOnShowListener(d->GlassUi.styleDialog(this,result,card,accent())); result.show(); return result;
     }
     void menu() {
-        String[] choices={"\u5e94\u7528\u914d\u7f6e","\u767e\u5ea6\u6388\u6743","\u9009\u62e9\u4f5c\u54c1\u76ee\u5f55","\u56de\u5230\u4f5c\u54c1\u76ee\u5f55","\u64ad\u653e\u5217\u8868","\u6e05\u7406\u5c01\u9762\u7f13\u5b58","\u65ad\u5f00\u672c\u673a\u8fde\u63a5","\u8df3\u8f6c\u76ee\u5f55","\u66f4\u591a\u8bbe\u7f6e"};
-        show(dialog("\u4e91\u7aef\u66f4\u591a").setItems(choices,(d,which)-> {
-            if(which==0) configuration(); else if(which==1) authorize(); else if(which==2) chooseRoot();
-            else if(which==3) { if(rootPath.isEmpty()) chooseRoot(); else load(rootPath,false); }
-            else if(which==4) PlayerNavigation.openQueue(host); else if(which==5) clearCache(); else if(which==6) disconnect(); else if(which==7) directory(); else if(which==8) AppShell.openSettings(host);
-        }));
+        String sub=owner.isEmpty()?"\u672a\u8fde\u63a5\u767e\u5ea6\u7f51\u76d8":(rootPath.isEmpty()?"\u5df2\u8fde\u63a5 \u00b7 \u672a\u9009\u62e9\u4f5c\u54c1\u76ee\u5f55":"\u5df2\u8fde\u63a5 \u00b7 "+rootPath);
+        GlassUi.BottomSheet sheet=GlassUi.bottomSheet(this,"\u4e91\u7aef\u66f4\u591a",sub,card);
+        sheet.addSectionLabel("\u8d26\u53f7\u4e0e\u76ee\u5f55");
+        LinearLayout accountCard=sheet.addCard();
+        sheet.addRow(accountCard,"sf_person",0xff0a84ff,"\u5e94\u7528\u914d\u7f6e",
+                session.optBoolean("configured")?"\u5df2\u914d\u7f6e":"\u672a\u914d\u7f6e",false,this::configuration);
+        sheet.addRow(accountCard,"sf_cloud",0xff30d158,"\u767e\u5ea6\u6388\u6743",
+                owner.isEmpty()?"\u53bb\u6388\u6743":"\u5df2\u8fde\u63a5",false,this::authorize);
+        sheet.addRow(accountCard,"ic_baseline_folder_24",0xffff9f0a,"\u9009\u62e9\u4f5c\u54c1\u76ee\u5f55",
+                rootPath.isEmpty()?"\u672a\u9009\u62e9":BaiduApi.name(rootPath),false,this::chooseRoot);
+        if(!owner.isEmpty() && !rootPath.isEmpty()) {
+            sheet.addRow(accountCard,"ic_baseline_sort_24",0xff32ade6,"\u8df3\u8f6c\u76ee\u5f55","",false,this::directory);
+        }
+
+        sheet.addSectionLabel("\u901a\u7528");
+        LinearLayout generalCard=sheet.addCard();
+        sheet.addRow(generalCard,"sf_sparkles",0xffbf5af2,"\u6e05\u7406\u5c01\u9762\u7f13\u5b58","",false,this::clearCache);
+        sheet.addRow(generalCard,"ic_baseline_more_horiz_24",0xff8e8e93,"\u66f4\u591a\u8bbe\u7f6e","",false,()->AppShell.openSettings(host));
+
+        if(!owner.isEmpty() || session.optBoolean("configured")) {
+            sheet.addSectionLabel("\u8d26\u53f7\u64cd\u4f5c");
+            LinearLayout dangerCard=sheet.addCard();
+            sheet.addRow(dangerCard,"ic_baseline_close_24",0xffff453a,"\u65ad\u5f00\u672c\u673a\u8fde\u63a5","",true,this::disconnect);
+        }
+        sheet.show();
     }
     private void chooseRoot() {
         if(owner.isEmpty()) { Toast.makeText(this,"\u8bf7\u5148\u8fde\u63a5\u767e\u5ea6\u7f51\u76d8",Toast.LENGTH_SHORT).show(); return; }
@@ -517,15 +544,72 @@ public final class BaiduCloudController extends ContextWrapper implements Servic
         dialog.getButton(-1).setOnClickListener(v-> { try { String target=BaiduApi.path(value.getText().toString().trim()); if(!BaiduApi.withinRoot(rootPath,target)) throw new IllegalArgumentException(); dialog.dismiss(); load(target,false); } catch(Exception e) { value.setError("\u8bf7\u8f93\u5165\u5df2\u9009\u4f5c\u54c1\u76ee\u5f55\u5185\u7684\u8def\u5f84"); } });
     }
     private EditText field(LinearLayout content,String caption,boolean secret) {
-        TextView heading=label(caption,13,ThemePalettes.secondary(card)); content.addView(heading);
+        TextView heading=label(caption,13,ThemePalettes.secondary(card));
+        heading.setPadding(0,dp(8),0,dp(2));
+        content.addView(heading);
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         EditText input=new EditText(this); input.setSingleLine(); input.setTextSize(15); input.setTextColor(ThemePalettes.text(card)); input.setSaveEnabled(false);
         input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         input.setTransformationMethod(PasswordTransformationMethod.getInstance()); input.setAutofillHints((String[])null); input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        content.addView(input,new LinearLayout.LayoutParams(-1,dp(54))); return input;
+        row.addView(input,new LinearLayout.LayoutParams(0,dp(48),1f));
+        TextView pasteBtn=GlassUi.makeChip(this,"\u7c98\u8d34",
+                ThemePalettes.light(card)?0x141c2430:0x2458687e,
+                ThemePalettes.light(card)?0x30202731:0x4498a8bc,
+                accent(),12.5f,12,7,8);
+        GlassUi.attachIosPress(pasteBtn,0.92f);
+        pasteBtn.setOnClickListener(v-> {
+            GlassUi.hapticTick(v);
+            android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            ClipData clip=cm!=null?cm.getPrimaryClip():null;
+            CharSequence raw=(clip!=null && clip.getItemCount()>0)?clip.getItemAt(0).coerceToText(this):null;
+            String text=raw!=null?raw.toString().trim():"";
+            if(text.isEmpty()) {
+                GlassUi.toast(this,"\u526a\u8d34\u677f\u4e3a\u7a7a");
+            } else {
+                input.setText(text);
+                input.setSelection(text.length());
+                input.setError(null);
+                GlassUi.toast(this,"\u5df2\u7c98\u8d34 "+caption);
+            }
+        });
+        LinearLayout.LayoutParams pbLp=new LinearLayout.LayoutParams(-2,-2);
+        pbLp.leftMargin=dp(8);
+        row.addView(pasteBtn,pbLp);
+        content.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        return input;
+    }
+    private void openBaiduConsole() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://pan.baidu.com/union/console/applist")));
+        } catch(Exception e) {
+            error(BaiduApi.failure("\u8bf7\u5b89\u88c5\u6d4f\u89c8\u5668\u540e\u91cd\u8bd5"));
+        }
     }
     private void configuration() {
-        LinearLayout form=new LinearLayout(this); form.setOrientation(1); form.setPadding(dp(22),0,dp(22),dp(6));
+        LinearLayout form=new LinearLayout(this); form.setOrientation(1); form.setPadding(dp(22),dp(4),dp(22),dp(6));
+        LinearLayout guideBtn=new LinearLayout(this);
+        guideBtn.setOrientation(LinearLayout.VERTICAL);
+        guideBtn.setPadding(dp(12),dp(10),dp(12),dp(10));
+        GradientDrawable gBg=new GradientDrawable();
+        gBg.setCornerRadius(dp(11));
+        gBg.setColor(0x18fa2d48);
+        gBg.setStroke(Math.max(1,dp(1)),0x48fa2d48);
+        guideBtn.setBackground(gBg);
+        TextView gTitle=label("\u4e00\u952e\u6253\u5f00\u767e\u5ea6\u5f00\u653e\u5e73\u53f0\u63a7\u5236\u53f0 \u2197",14,accent());
+        gTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView gSub=label("\u767b\u5f55 \u2192 \u63a7\u5236\u53f0 \u2192 \u521b\u5efa\u5e94\u7528 \u2192 \u590d\u5236 AppKey / SecretKey",12,ThemePalettes.secondary(card));
+        gSub.setPadding(0,dp(3),0,0);
+        guideBtn.addView(gTitle);
+        guideBtn.addView(gSub);
+        GlassUi.attachIosPress(guideBtn,0.97f);
+        guideBtn.setOnClickListener(v-> { GlassUi.hapticTick(v); openBaiduConsole(); });
+        LinearLayout.LayoutParams gLp=new LinearLayout.LayoutParams(-1,-2);
+        gLp.bottomMargin=dp(8);
+        form.addView(guideBtn,gLp);
+
         EditText key=field(form,"AppKey",false),secret=field(form,"SecretKey",true);
         AlertDialog dialog=show(dialog("\u767e\u5ea6\u5e94\u7528\u914d\u7f6e").setView(form).setNegativeButton("\u53d6\u6d88",null).setPositiveButton("\u4fdd\u5b58",null));
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);

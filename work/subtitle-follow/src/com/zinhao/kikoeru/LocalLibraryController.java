@@ -303,7 +303,8 @@ public final class LocalLibraryController extends ContextWrapper implements Serv
                 LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1); wp.leftMargin=dp(12); row.addView(words,wp);
                 row.setMinimumHeight(dp(72));
             }
-            row.setBackground(GlassUi.iosGroupedRow(LocalLibraryController.this,card,p==0,p==visible.size()-1,68));
+            row.setBackground(GlassUi.iosGroupedRow(LocalLibraryController.this,card,p==0,p==visible.size()-1,76));
+            row.setPadding(dp(14),dp(11),dp(14),dp(11));
             JSONObject n=visible.get(p); boolean dir=n.optBoolean("directory");
             ImageView image=(ImageView)row.getChildAt(0);
             int placeholder=icon(dir?"ic_baseline_folder_24":"ic_baseline_audiotrack_24",dir?android.R.drawable.ic_menu_agenda:android.R.drawable.ic_media_play);
@@ -601,32 +602,57 @@ public final class LocalLibraryController extends ContextWrapper implements Serv
     }
     void managementMenu() {
         if(busy || loading) return;
-        LinearLayout body=new LinearLayout(this); body.setOrientation(1); body.setPadding(dp(10),0,dp(10),dp(14));
-        LinearLayout toggleRow=new LinearLayout(this); toggleRow.setGravity(Gravity.CENTER_VERTICAL); toggleRow.setPadding(dp(12),0,dp(12),0);
-        TextView title=text("\u5141\u8bb8\u5220\u9664\u539f\u6587\u4ef6",16,ThemePalettes.text(card));
-        toggleRow.addView(title,new LinearLayout.LayoutParams(0,dp(64),1)); title.setGravity(Gravity.CENTER_VERTICAL);
-        Switch toggle=new Switch(this); toggle.setContentDescription("\u5141\u8bb8\u5220\u9664\u672c\u5730\u539f\u6587\u4ef6"); toggle.setChecked(deleteEnabled);
+        String sub=roots.length()>0?(roots.length()+" \u4e2a\u5bfc\u5165\u6e90"):"\u5c1a\u672a\u5bfc\u5165\u672c\u5730\u76ee\u5f55";
+        GlassUi.BottomSheet sheet=GlassUi.bottomSheet(this,"\u672c\u5730\u7ba1\u7406",sub,card);
+
+        sheet.addSectionLabel("\u5a92\u4f53\u5e93\u4e0e\u8bbe\u7f6e");
+        LinearLayout mainCard=sheet.addCard();
+        sheet.addRow(mainCard,"ic_baseline_loop_24",0xff0a84ff,"\u91cd\u65b0\u626b\u63cf","",false,()-> {
+            if(!source.isEmpty()) rescan(source); else if(roots.length()>0) manage(); else choose();
+        });
+        sheet.addRow(mainCard,"ic_baseline_folder_24",0xffff9f0a,"\u5bfc\u5165\u6e90\u7ba1\u7406",
+                roots.length()+" \u4e2a\u76ee\u5f55",false,()-> {
+            if(roots.length()>0) manage(); else choose();
+        });
+        sheet.addRow(mainCard,"sf_cloud",0xff30d158,"\u67e5\u770b\u4e0a\u4f20\u4efb\u52a1","",false,
+                ()->showUploadProgress(BaiduTransfer.current()));
+        sheet.addRow(mainCard,"ic_baseline_more_horiz_24",0xff8e8e93,"\u66f4\u591a\u8bbe\u7f6e","",false,
+                ()->startActivity(new Intent().setClassName(this,getPackageName()+".MoreActivity")));
+
+        sheet.addSectionLabel("\u5b89\u5168\u5f00\u5173");
+        LinearLayout safetyCard=sheet.addCard();
+        LinearLayout toggleRow=new LinearLayout(this);
+        toggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        toggleRow.setGravity(Gravity.CENTER_VERTICAL);
+        toggleRow.setPadding(dp(16),dp(12),dp(16),dp(12));
+
+        LinearLayout textCol=new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        TextView title=text("\u5141\u8bb8\u5220\u9664\u539f\u6587\u4ef6",16,deleteEnabled?danger():sheet.ink);
+        title.setTypeface(GlassUi.mediumFont());
+        TextView hint=text("\u5f00\u542f\u540e\u957f\u6309\u4f5c\u54c1\u53ef\u5220\u9664\u672c\u5730\u539f\u6587\u4ef6",12,sheet.muted);
+        hint.setPadding(0,dp(2),0,0);
+        textCol.addView(title);
+        textCol.addView(hint);
+        toggleRow.addView(textCol,new LinearLayout.LayoutParams(0,-2,1f));
+
+        Switch toggle=new Switch(this);
+        toggle.setContentDescription("\u5141\u8bb8\u5220\u9664\u672c\u5730\u539f\u6587\u4ef6");
+        toggle.setChecked(deleteEnabled);
         GlassUi.styleIosSwitch(this,toggle,danger());
         toggle.setOnCheckedChangeListener((button,checked)-> {
             if(busy) return;
             deleteEnabled=checked;
+            title.setTextColor(deleteEnabled?danger():sheet.ink);
             button.invalidate();
-            management.setImageTintList(ColorStateList.valueOf(deleteEnabled?
-                    danger():ThemePalettes.text(page)));
+            management.setImageTintList(ColorStateList.valueOf(deleteEnabled?danger():accent()));
             management.setContentDescription(deleteEnabled?"\u672c\u5730\u7ba1\u7406\uff0c\u5220\u9664\u6a21\u5f0f\u5df2\u5f00\u542f":"\u672c\u5730\u7ba1\u7406");
         });
-        toggleRow.addView(toggle,new LinearLayout.LayoutParams(dp(50),dp(30))); body.addView(toggleRow);
-        View divider=new View(this); divider.setBackgroundColor(ThemePalettes.light(card)?0x18202731:0x18e9edf6);
-        LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1)); line.setMargins(dp(12),dp(4),dp(12),dp(4)); body.addView(divider,line);
-        AlertDialog menu=dialog("\u672c\u5730\u7ba1\u7406").setView(body).setNegativeButton("\u5b8c\u6210",null).create();
-        body.addView(menuAction("ic_baseline_sort_24","\u64ad\u653e\u5217\u8868",()-> { menu.dismiss(); PlayerNavigation.openQueue(host); }));
-        body.addView(menuAction("ic_baseline_loop_24","\u91cd\u65b0\u626b\u63cf",()-> {
-            menu.dismiss(); if(!source.isEmpty()) rescan(source); else if(roots.length()>0) manage(); else choose();
-        }));
-        body.addView(menuAction("ic_baseline_folder_24","\u5bfc\u5165\u6e90",()-> { menu.dismiss(); if(roots.length()>0) manage(); else choose(); }));
-        body.addView(menuAction("ic_baseline_loop_24","\u67e5\u770b\u4e0a\u4f20\u4efb\u52a1",()-> { menu.dismiss(); showUploadProgress(BaiduTransfer.current()); }));
-        body.addView(menuAction("ic_baseline_more_horiz_24","\u64ad\u653e\u8bbe\u7f6e",()-> { menu.dismiss(); startActivity(new Intent().setClassName(this,getPackageName()+".MoreActivity")); }));
-        menu.show(); styleDialog(menu);
+        LinearLayout.LayoutParams swLp=new LinearLayout.LayoutParams(dp(50),dp(30));
+        swLp.leftMargin=dp(12);
+        toggleRow.addView(toggle,swLp);
+        safetyCard.addView(toggleRow,new LinearLayout.LayoutParams(-1,-2));
+        sheet.show();
     }
     private View menuAction(String iconName,String label,Runnable action) {
         LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(12),0,dp(12),0);

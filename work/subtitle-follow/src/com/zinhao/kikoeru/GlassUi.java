@@ -1012,10 +1012,19 @@ public final class GlassUi {
                     canvas.drawLine(cx + 6f * u, cy - 2f * u, cx + 6f * u, cy + 2f * u, paint);
                     break;
                 }
-                case "sf_cloud": {
+                case "sf_cloud": { // SF cloud
                     paint.setStyle(Paint.Style.STROKE);
-                    box.set(cx - 7.8f * u, cy - 3.5f * u, cx + 7.8f * u, cy + 5.5f * u);
-                    canvas.drawRoundRect(box, 4.5f * u, 4.5f * u, paint);
+                    path.reset();
+                    path.moveTo(cx - 5.2f * u, cy + 5.2f * u);
+                    path.lineTo(cx + 5.5f * u, cy + 5.2f * u);
+                    box.set(cx + 2.2f * u, cy - 1.4f * u, cx + 8.8f * u, cy + 5.2f * u);
+                    path.arcTo(box, 90f, -180f, false);
+                    box.set(cx - 4.6f * u, cy - 6.6f * u, cx + 4.8f * u, cy + 2.8f * u);
+                    path.arcTo(box, -15f, -165f, false);
+                    box.set(cx - 8.8f * u, cy - 1.6f * u, cx - 2.0f * u, cy + 5.2f * u);
+                    path.arcTo(box, -95f, -175f, false);
+                    path.close();
+                    canvas.drawPath(path, paint);
                     break;
                 }
                 case "sf_person": { // SF person
@@ -1312,12 +1321,12 @@ public final class GlassUi {
             this.selected = Math.max(0, Math.min(2, initial));
             this.source = this.selected;
             if (actions.length != 3) throw new IllegalArgumentException("Three sources are required");
-            setPadding(dp(activity, 2), dp(activity, 2), dp(activity, 2), dp(activity, 2));
+            int pad = dp(activity, 3);
+            setPadding(pad, pad, pad, pad);
             setClickable(true);
             thumb = new View(activity);
             thumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             FrameLayout.LayoutParams marker = new FrameLayout.LayoutParams(0, -1, Gravity.LEFT | Gravity.TOP);
-            marker.setMargins(dp(activity, 2), dp(activity, 2), 0, dp(activity, 2));
             addView(thumb, marker);
             LinearLayout row = new LinearLayout(activity);
             addView(row, new FrameLayout.LayoutParams(-1, -1));
@@ -1342,7 +1351,7 @@ public final class GlassUi {
             paint();
             post(this::align);
         }
-        private float slot() { return Math.max(0, getWidth() - dp(activity, 4)) / 3f; }
+        private float slot() { return Math.max(0, getWidth() - getPaddingLeft() - getPaddingRight()) / 3f; }
         private void paint() {
             for (int i = 0; i < 3; i++) {
                 boolean active = i == selected;
@@ -1370,14 +1379,14 @@ public final class GlassUi {
             int track = light ? 0xffe5e5ea : 0xff1c1c1e;
             int marker = light ? 0xffffffff : 0xff3a3a3c;
             if (liquid) {
-                GradientDrawable trackShape = rounded(light ? 0xdce5e5ea : 0xd01c1c1e, dp(activity, 11));
+                GradientDrawable trackShape = rounded(light ? 0xdce5e5ea : 0xd01c1c1e, dp(activity, 12));
                 trackShape.setStroke(Math.max(1, dp(activity, 0.7f)), light ? 0x70ffffff : 0x22ffffff);
                 setBackground(trackShape);
                 thumb.setBackground(new LiquidPillDrawable(activity,
                         light ? 0xf8ffffff : 0xe03a3a3c, light, dp(activity, 9)));
             } else {
-                setBackground(rounded(track, dp(activity, 9)));
-                thumb.setBackground(rounded(marker, dp(activity, 7.5f)));
+                setBackground(rounded(track, dp(activity, 11)));
+                thumb.setBackground(rounded(marker, dp(activity, 8)));
             }
             int textInk = ThemePalettes.text(page);
             for (TextView label : labels) label.setTextColor(textInk);
@@ -2324,6 +2333,12 @@ public final class GlassUi {
                         MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
                 int cw = child.getMeasuredWidth();
                 int ch = child.getMeasuredHeight();
+                if (cw == 0 && ch == 0 && avail > 0) {
+                    child.measure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.AT_MOST),
+                            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                    cw = child.getMeasuredWidth();
+                    ch = child.getMeasuredHeight();
+                }
                 if (x > 0 && x + cw > avail) {
                     x = 0;
                     y += rowH + vGap;
@@ -2345,6 +2360,12 @@ public final class GlassUi {
                 if (child.getVisibility() == GONE) continue;
                 int cw = child.getMeasuredWidth();
                 int ch = child.getMeasuredHeight();
+                if (cw == 0 && ch == 0 && avail > 0) {
+                    child.measure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.AT_MOST),
+                            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                    cw = child.getMeasuredWidth();
+                    ch = child.getMeasuredHeight();
+                }
                 if (x > getPaddingLeft() && x - getPaddingLeft() + cw > avail) {
                     x = getPaddingLeft();
                     y += rowH + vGap;
@@ -2949,6 +2970,260 @@ public final class GlassUi {
             pill.setTextColor(RED);
         }
         pill.setBackground(bg);
+    }
+
+    public static final class BottomSheet {
+        public final android.app.Dialog dialog;
+        public final LinearLayout content;
+        public final int surfaceColor;
+        public final int cardColor;
+        public final int ink;
+        public final int muted;
+        public final boolean light;
+        private final Context context;
+
+        private BottomSheet(Context context, String title, String subtitle, int baseCardColor) {
+            this.context = context;
+            this.light = ThemePalettes.light(baseCardColor);
+            this.surfaceColor = light ? 0xfff2f2f7 : 0xff141417;
+            this.cardColor = light ? 0xffffffff : 0xff1f1f24;
+            this.ink = ThemePalettes.text(this.cardColor);
+            this.muted = ThemePalettes.secondary(this.cardColor);
+
+            this.dialog = new android.app.Dialog(context, android.R.style.Theme_Translucent_NoTitleBar);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            dialog.setCanceledOnTouchOutside(true);
+
+            FrameLayout backdrop = new FrameLayout(context);
+            backdrop.setBackgroundColor(light ? 0x42000000 : 0x5c000000);
+            backdrop.setOnClickListener(v -> dialog.dismiss());
+
+            LinearLayout shell = new LinearLayout(context);
+            shell.setOrientation(LinearLayout.VERTICAL);
+            shell.setClickable(true);
+            GradientDrawable shellBg = new GradientDrawable();
+            float r = dp(context, 24);
+            shellBg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            shellBg.setColor(surfaceColor);
+            shellBg.setStroke(Math.max(1, dp(context, 0.7f)), light ? 0x18000000 : 0x24ffffff);
+            shell.setBackground(shellBg);
+            int initBottom = dp(context, 34);
+            int nbId = context.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+            if (nbId != 0) initBottom = context.getResources().getDimensionPixelSize(nbId) + dp(context, 16);
+            shell.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), initBottom);
+
+            View handle = new View(context);
+            GradientDrawable handleBg = new GradientDrawable();
+            handleBg.setCornerRadius(dp(context, 3));
+            handleBg.setColor(light ? 0x2c000000 : 0x3affffff);
+            handle.setBackground(handleBg);
+            LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(dp(context, 38), dp(context, 4.5f));
+            handleLp.gravity = Gravity.CENTER_HORIZONTAL;
+            handleLp.bottomMargin = dp(context, 12);
+            shell.addView(handle, handleLp);
+
+            LinearLayout header = new LinearLayout(context);
+            header.setOrientation(LinearLayout.HORIZONTAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPadding(dp(context, 4), 0, dp(context, 2), dp(context, 10));
+
+            LinearLayout titleCol = new LinearLayout(context);
+            titleCol.setOrientation(LinearLayout.VERTICAL);
+            TextView tvTitle = new TextView(context);
+            tvTitle.setText(title);
+            tvTitle.setTextSize(18f);
+            tvTitle.setTypeface(boldFont());
+            tvTitle.setTextColor(ink);
+            titleCol.addView(tvTitle);
+            if (subtitle != null && !subtitle.isEmpty()) {
+                TextView tvSub = new TextView(context);
+                tvSub.setText(subtitle);
+                tvSub.setTextSize(12.5f);
+                tvSub.setTextColor(muted);
+                tvSub.setSingleLine(true);
+                tvSub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                tvSub.setPadding(0, dp(context, 2), 0, 0);
+                titleCol.addView(tvSub);
+            }
+            header.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            ImageView closeBtn = new ImageView(context);
+            Drawable closeIcon = sfDrawable(context, "ic_baseline_close_24");
+            if (closeIcon != null) {
+                closeIcon.setTint(muted);
+                closeBtn.setImageDrawable(closeIcon);
+            }
+            closeBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            closeBtn.setPadding(dp(context, 7), dp(context, 7), dp(context, 7), dp(context, 7));
+            GradientDrawable closeBg = new GradientDrawable();
+            closeBg.setShape(GradientDrawable.OVAL);
+            closeBg.setColor(light ? 0x12000000 : 0x1cffffff);
+            closeBtn.setBackground(closeBg);
+            attachIosPress(closeBtn, 0.90f);
+            closeBtn.setContentDescription("\u5173\u95ed");
+            closeBtn.setOnClickListener(v -> { hapticTick(v); dialog.dismiss(); });
+            LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(dp(context, 32), dp(context, 32));
+            closeLp.leftMargin = dp(context, 10);
+            header.addView(closeBtn, closeLp);
+            shell.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
+            android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+            scroll.setVerticalScrollBarEnabled(false);
+            content = new LinearLayout(context);
+            content.setOrientation(LinearLayout.VERTICAL);
+            scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
+            shell.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+
+            FrameLayout.LayoutParams shellLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+            int sbId = context.getResources().getIdentifier("status_bar_height", "dimen", "android");
+            shellLp.topMargin = (sbId != 0 ? context.getResources().getDimensionPixelSize(sbId) : dp(context, 36)) + dp(context, 48);
+            backdrop.addView(shell, shellLp);
+
+            backdrop.setOnApplyWindowInsetsListener((v, insets) -> {
+                shell.setPadding(dp(context, 16) + insets.getSystemWindowInsetLeft(),
+                        dp(context, 10),
+                        dp(context, 16) + insets.getSystemWindowInsetRight(),
+                        insets.getSystemWindowInsetBottom() + dp(context, 18));
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) shell.getLayoutParams();
+                lp.topMargin = insets.getSystemWindowInsetTop() + dp(context, 48);
+                shell.setLayoutParams(lp);
+                return insets;
+            });
+
+            dialog.setContentView(backdrop, new ViewGroup.LayoutParams(-1, -1));
+            Window win = dialog.getWindow();
+            if (win != null) {
+                win.setBackgroundDrawable(new ColorDrawable(0));
+                win.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+                win.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT);
+                win.setStatusBarColor(0);
+                win.setNavigationBarColor(0);
+                if (Build.VERSION.SDK_INT >= 28) {
+                    win.setNavigationBarDividerColor(0);
+                }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    win.setStatusBarContrastEnforced(false);
+                    win.setNavigationBarContrastEnforced(false);
+                }
+                if (Build.VERSION.SDK_INT >= 30) {
+                    win.setDecorFitsSystemWindows(false);
+                } else {
+                    win.getDecorView().setSystemUiVisibility(
+                            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+                }
+                androidx.core.view.WindowInsetsControllerCompat ic =
+                        new androidx.core.view.WindowInsetsControllerCompat(win, win.getDecorView());
+                ic.setAppearanceLightStatusBars(false);
+                ic.setAppearanceLightNavigationBars(light);
+                win.setWindowAnimations(android.R.style.Animation_InputMethod);
+            }
+            backdrop.requestApplyInsets();
+        }
+
+        public void addSectionLabel(String label) {
+            TextView tv = new TextView(context);
+            tv.setText(label);
+            tv.setTextSize(12.5f);
+            tv.setTypeface(mediumFont());
+            tv.setTextColor(muted);
+            tv.setPadding(dp(context, 10), dp(context, 10), dp(context, 10), dp(context, 6));
+            content.addView(tv, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        public LinearLayout addCard() {
+            LinearLayout card = new LinearLayout(context);
+            card.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(context, 18));
+            bg.setColor(cardColor);
+            bg.setStroke(Math.max(1, dp(context, 0.7f)), light ? 0x14000000 : 0x1cffffff);
+            card.setBackground(bg);
+            card.setClipToOutline(true);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(context, 6);
+            content.addView(card, lp);
+            return card;
+        }
+
+        public void addRow(LinearLayout card, String iconName, int iconColor, String title,
+                String valueText, boolean destructive, Runnable onClick) {
+            if (card.getChildCount() > 0) {
+                View div = new View(context);
+                div.setBackgroundColor(light ? 0x14000000 : 0x18ffffff);
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(context, 0.6f)));
+                dlp.leftMargin = dp(context, 50);
+                card.addView(div, dlp);
+            }
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(context, 52));
+            row.setPadding(dp(context, 16), dp(context, 10), dp(context, 14), dp(context, 10));
+            row.setBackground(iosPressable(context, 0x00000000, 0, 0, 0, 0));
+
+            ImageView iv = new ImageView(context);
+            Drawable sf = sfDrawable(context, iconName);
+            if (sf != null) {
+                sf.setTint(destructive ? 0xffff453a : iconColor);
+                iv.setImageDrawable(sf);
+            }
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            row.addView(iv, new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20)));
+
+            TextView tvTitle = new TextView(context);
+            tvTitle.setText(title);
+            tvTitle.setTextSize(15.5f);
+            tvTitle.setTypeface(mediumFont());
+            tvTitle.setTextColor(destructive ? 0xffff453a : ink);
+            tvTitle.setSingleLine(true);
+            tvTitle.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
+            tlp.leftMargin = dp(context, 14);
+            row.addView(tvTitle, tlp);
+
+            if (valueText != null && !valueText.isEmpty()) {
+                TextView tvVal = new TextView(context);
+                tvVal.setText(valueText);
+                tvVal.setTextSize(13f);
+                tvVal.setTextColor(muted);
+                tvVal.setSingleLine(true);
+                tvVal.setMaxWidth(dp(context, 130));
+                tvVal.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-2, -2);
+                vlp.leftMargin = dp(context, 8);
+                row.addView(tvVal, vlp);
+            }
+
+            if (!destructive) {
+                ImageView chev = new ImageView(context);
+                Drawable c = sfDrawable(context, "sf_chevron_right");
+                if (c != null) {
+                    c.setTint(light ? 0x55000000 : 0x55ffffff);
+                    chev.setImageDrawable(c);
+                }
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(context, 14), dp(context, 14));
+                clp.leftMargin = dp(context, 6);
+                row.addView(chev, clp);
+            }
+
+            row.setOnClickListener(v -> {
+                hapticTick(v);
+                dialog.dismiss();
+                if (onClick != null) onClick.run();
+            });
+            card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        public void show() {
+            dialog.show();
+        }
+    }
+
+    public static BottomSheet bottomSheet(Context context, String title, String subtitle, int baseCardColor) {
+        return new BottomSheet(context, title, subtitle, baseCardColor);
     }
 
     private static final class Api31 {

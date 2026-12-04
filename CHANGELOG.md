@@ -1,6 +1,27 @@
 ﻿## 当前成果与版本历史
 
-`outputs/Kikoeru_fix33_translate_sort_debug.apk`
+`outputs/Kikoeru_fix34_online_cover_debug.apk`
+
+`fix34` 在保留 `fix33` 全部改造的基础上，彻底修复在线作品详情页封面与标签信息空白问题，并全面升级三端「更多」底部面板与界面细节打磨：
+
+- **在线作品详情页封面与标签/社团/CV 补全（`AppShell` + `GlassUi`）**：
+  - 修复在线详情页（`WorkTreeActivity`）封面空白的问题：此前直接向 Glide 绑定的 `ImageView` 调用 `setTag(coverUrl)` 触发 `IllegalArgumentException` 被吞掉；现改由外层 `coverBox` 持有标签、使用 `Activity` 上下文加载主图并附加 `?type=sam` 缩略图与错误兜底。
+  - 修复在线详情页操作胶囊（`想听 / 在听 / 听过 / 播放全部 / 复制 RJ / 翻译标题`）与网络参考信息（`社团 / CV / 标签`）区域测量有高度但内容空白的问题：对 `actionWrap` / `netBox` 增加状态键去重，避免在 `RecyclerView` `onChildViewAttachedToWindow` 阶段反复 `removeAllViews()` 打断子视图测量与布局，同时在 `GlassUi.WrapLayout.onLayout` 中补齐防御性子视图测量，并兼容 `circle.name` 兜底与标签 `i18n.zh-cn` 中文名。
+- **三端统一 iOS 底部卡片面板 + 精简去重（`GlassUi.BottomSheet` + `AppShell` + `LocalLibraryController` + `BaiduCloudController`）**：
+  - 新增可复用 `GlassUi.BottomSheet` 组件：窗口全透明 + 顶部柔和半透明压暗遮罩（清晰透出底层页面，点空白处关闭），底部 `24dp` 顶部圆角面板向下无缝贴合系统手势条（不再露出底层封面），内置拖拽手柄、标题副标题、圆形关闭按钮、分组圆角卡片、语义彩色 SF 图标与右侧 `›` 箭头。
+  - 将 **在线（「在线更多」）、本地（「本地管理」）、百度网盘（「云端更多」）** 三个区域的「更多」菜单全部统一为同款底部面板，并移除重复或冗余入口（如本地与网盘中多余的「播放列表」、网盘中多余的「回到作品目录」）。
+- **百度网盘配置便捷化（`BaiduCloudController`）**：
+  - 在「百度应用配置」弹窗顶部及未连接引导页新增 **「一键打开百度开放平台控制台 ↗」** 入口（直达 `https://pan.baidu.com/union/console/applist`），并在 `AppKey` / `SecretKey` 输入框右侧新增一键 **「粘贴」** 胶囊按钮，保留 `FLAG_SECURE` 防截屏与 `AndroidKeyStore` 加密存储。
+- **UI 细节精修（`GlassUi` + `LocalLibraryController` + `BaiduCloudController`）**：
+  - 修复顶部「在线 / 本地 / 网盘」分段控制器右侧选中滑块圆角被外框轻微裁切的问题：移除滑块多余 `2dp` 外边距，统一采用对称 `3dp` 内边距与同心圆角（液态玻璃 `12dp / 9dp`、经典毛玻璃 `11dp / 8dp`）。
+  - 重绘 `sf_cloud` 矢量云朵路径，替代原椭圆占位图标。
+  - 修复本地与网盘音轨列表缩略图贴紧卡片左边缘的问题：`GlassUi.iosGroupedRow` 返回的 `InsetDrawable` 会在 `setBackground` 时覆盖行内边距，现统一在设置背景后恢复 `14dp / 11dp` 内边距，并将分割线左缩进对齐至文字起止位置。
+
+`fix34` SHA-256：`1C3C4A39EB14DCCE622A3AEDF6C350EF841599939A1C4B54D7E9C0917A3E9002`（已通过全部 1,728 项 JVM 单元/回归测试与 15 组 APK 字节码校验，并已通过 ADB 覆盖安装至手机验证）。
+
+---
+
+### 历史版本：`outputs/Kikoeru_fix33_translate_sort_debug.apk`
 
 `fix33` 在保留 `fix32` 全部改造的基础上，新增浏览器式「一键翻译标题」与「本地 / 百度网盘作品排序」：
 
